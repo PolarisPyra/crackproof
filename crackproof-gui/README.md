@@ -24,7 +24,6 @@ derived statically from the input file by the Senbei engine.
 Requires Rust ≥ 1.100 (the workspace pins `1.100.1` via `rust-toolchain.toml`).
 
 ```sh
-cd Senbei
 cargo build --release -p crackproof-gui
 ./target/release/crackproof-gui        # or: cargo run --release -p crackproof-gui
 ```
@@ -35,7 +34,7 @@ The same UI compiled to WebAssembly — runs in any modern browser (WebGL2 rende
 works in Chrome/Edge/Firefox/Safari).
 
 ```sh
-cd Senbei/crackproof-web
+cd crackproof-web
 ./build.sh            # trunk build --release -> dist/
 ./build.sh --serve    # + serve on http://127.0.0.1:8080
 ```

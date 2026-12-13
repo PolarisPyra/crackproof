@@ -1,44 +1,69 @@
-# Senbei
+# CrackProof Unpacker
 
-A static unpacker for CrackProof-protected Windows PE files and Android AArch64 shared libraries.
+A drag-and-drop static unpacker for CrackProof-protected Windows PE executables (`.exe` / `.dll`), available as a client-side WebAssembly web app and a matching native desktop application.
 
-> _"CrackProof"? It's senbei (煎餅 — rice cracker). Cracks itself._
+Everything runs statically and locally on your machine — no Wine, no emulation, no execution of protected binaries, and no file uploads.
 
-## Usage
+## Highlights
 
-```cmd
-cargo build --release
-senbei protected.exe
-senbei game.apk
-senbei "C:\Games\MyGame"
+- **Client-side web app (`crackproof-web`):** Compiles the Rust unpacking engine to WebAssembly so files are detected and unpacked directly in the browser and downloaded under their original names.
+- **Native desktop app (`crackproof-gui`):** Matches the browser dropzone UI while adding multi-threaded worker unpacking, folder drag-and-drop, configurable output directories, and a live log drawer.
+- **Safe by default:** Never overwrites packed originals; native output defaults to an `unpack/` directory beside the input.
+- **Static PE reconstruction:** Powered by the [Senbei](https://github.com/Momoko-Ayase/Senbei) unpacking engine, restoring headers, sections, imports, and entry points directly from file bytes.
+
+## Quick start
+
+Requires Rust `1.100.1` (configured via `rust-toolchain.toml`).
+
+### Desktop app
+
+```sh
+cargo run --release -p crackproof-gui
 ```
 
-Outputs are written below an `unpack` directory unless `--out` is supplied.
+Or build the standalone binary:
 
-Launch the native desktop app:
+```sh
+cargo build --release -p crackproof-gui
+./target/release/crackproof-gui
+```
 
-```cmd
+### Web app (WASM)
+
+Requires [Trunk](https://trunkrs.dev/) (`trunk`) and the `wasm32-unknown-unknown` target:
+
+```sh
+./crackproof-web/build.sh          # build static bundle into crackproof-web/dist/
+./crackproof-web/build.sh --serve  # build and serve locally at http://127.0.0.1:8080
+```
+
+`crackproof-web/dist/` is a self-contained static bundle that can be served by any static host with `application/wasm` MIME support.
+
+### Full CLI & workbench
+
+This workspace also includes the upstream `senbei-cli` and `senbei-gui` crates for advanced workflows such as split `._` companion payloads, Android `.so`/APK targets, hex inspection, and structured reports:
+
+```sh
+cargo run --release -p senbei-cli -- protected.exe
 cargo run --release -p senbei-gui
 ```
 
-Releases include the CLI and desktop app for Windows, Linux, and macOS. The desktop app supports files and folders, Android libraries and app packages, inspection, hex views, and report export.
+## Workspace layout
 
-> [!NOTE]
-> For macOS, the `Senbei.app` (senbei-gui) is not notarized, so Gatekeeper may block it on first launch. Go to System Preferences → Security & Privacy → General and click "Open Anyway" to allow it.
+| Crate | Purpose |
+|---|---|
+| `crackproof-web` | Browser dropzone UI and WebAssembly bindings (`trunk` build) |
+| `crackproof-gui` | Native desktop drag-and-drop app (`eframe` / `egui`) |
+| `senbei-engine` | Core static PE and Android unpacking engine |
+| `senbei-cli` / `senbei-gui` | Upstream CLI and full inspection workbench |
+| `senbei-pe` / `senbei-elf` / `senbei-crypto` / `senbei-io` / `senbei-metadata` / `senbei-i18n` | Format parsing, crypto primitives, and shared runtime crates |
 
-Full documentation: <https://xn--ri8h.gitbook.io/crackproof-research/senbei>
+## Intended use & attribution
 
-## Legal notice and intended use
+Built on the [Senbei](https://github.com/Momoko-Ayase/Senbei) static unpacking engine by Momoko-Ayase. Only process binaries you own or are explicitly authorized to analyze for lawful research, preservation, or interoperability. This software performs static file transformations only, contains no proprietary vendor code, and is provided "as is" without warranty.
 
-**Read this before using Senbei.**
-
-- Senbei is a research and interoperability tool. It exists to enable lawful reverse engineering, security research, preservation, and interoperability with software you already legitimately possess.
-- **Only process binaries you own or are explicitly authorized to analyze.** Depending on your jurisdiction and license agreements, circumventing technological protection measures may be restricted (for example under DMCA §1201 in the United States, which contains exemptions for security research and interoperability). It is your responsibility to ensure your use is lawful.
-- Senbei does not bypass any access control for you: it performs a purely static transformation of a file already on your disk. It derives everything it needs from the input file itself, contains no vendor code, and distributes no cracks or copyrighted content. (One Android packaging variant's embedded metadata layer is unwrapped with an XOR keystream recovered from a ciphertext/plaintext pair during analysis of a single build; that keystream is research output shipped with the unpacker, not a vendor-distributed key, and builds it doesn't match are left alone.)
-- Senbei does not enable online play, license fraud, or cheating, and must not be used to redistribute decrypted binaries. Do not upload outputs anywhere.
-- The authors provide this software "as is", without warranty of any kind, and accept no liability for misuse. See [LICENSE](LICENSE) (AGPL-3.0).
-- "CrackProof" is a trademark of its respective owner; this project is not affiliated with or endorsed by the protection vendor or any software publisher. Names are used for identification only.
+"CrackProof" is a trademark of its respective owner; this project is not affiliated with or endorsed by any protection vendor or software publisher.
 
 ## License
 
-[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).
+Licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`).
