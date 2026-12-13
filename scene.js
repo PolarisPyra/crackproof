@@ -1,4 +1,4 @@
-// Dot matrix: colour waves drift through a grid of dots that fills the viewport.
+// Dot matrix: wavy circular ripples expand continuously outward from the centre.
 const canvas = document.querySelector("canvas");
 const ctx = canvas.getContext("2d");
 const content = document.querySelector("main");
@@ -53,36 +53,47 @@ function draw(now) {
 
   // Dots under the text stay quiet so it remains readable.
   const box = content.getBoundingClientRect();
+  const cx = box.width > 0 ? box.left + box.width / 2 : width / 2;
+  const cy = box.height > 0 ? box.top + box.height / 2 : height / 2;
   const reach = Math.hypot(width, height);
-  const intro = Math.min(1, t / 1.6) * (reach + 200);
-  const band = ((t * 0.45) % 1) * (width + height + 600) - 300;
+  const intro = Math.min(1, t / 1.6) * (reach + 220);
+  const pulse = ((t * 340) % (reach + 260)) - 130;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
 
   for (let y = 0; y < height + GAP; y += GAP) {
     for (let x = 0; x < width + GAP; x += GAP) {
-      // Slow layered waves, 0..1.
-      let v =
-        Math.sin(x * 0.011 + t * 0.7 + Math.sin(y * 0.008 - t * 0.3) * 2) +
-        Math.sin(y * 0.013 - t * 0.5 + Math.sin(x * 0.006 + t * 0.2) * 2.4) +
-        Math.sin((x + y) * 0.007 + t * 0.4);
-      v = v / 6 + 0.5;
+      const dx = x - cx;
+      const dy = y - cy;
+      const r = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+
+      // Organic angular undulation turns each expanding ring into a soft wave circle.
+      const wobble =
+        Math.sin(angle * 3 + t * 0.9) * 26 +
+        Math.sin(angle * 5 - t * 0.65 + r * 0.007) * 15 +
+        Math.cos(angle * 2 + t * 0.45 - r * 0.004) * 18;
+      const wr = r + wobble;
+
+      // Continuous wavy concentric ripples expanding outward from the centre.
+      const w1 = Math.sin(wr * 0.022 - t * 2.2);
+      const w2 = Math.sin(wr * 0.013 - t * 1.35 + Math.cos(angle * 2 - t * 0.5) * 0.85);
+      let v = (w1 * 0.68 + w2 * 0.32) * 0.5 + 0.5;
       v = v * v * (3 - 2 * v);
-      let hue = (x * 0.0009 + y * 0.0006 + t * 0.05 + v * 0.35) % 1;
+      const hue = wr * 0.0012 - t * 0.1 + v * 0.25;
 
       let lift = energy * 0.25;
-      // Unpacking: a diagonal band sweeps across like a scanner.
+      // Unpacking: a brighter wavy ring pulses outward from the dropzone.
       if (sweep > 0.01) {
-        const off = x + y * 0.6 - band;
-        if (off > -260 && off < 260) lift += Math.exp(-(off * off) / 9000) * sweep;
+        const off = wr - pulse;
+        if (off > -220 && off < 220) lift += Math.exp(-(off * off) / 7000) * 0.85 * sweep;
       }
 
-      // Opening reveal radiates from the centre.
-      const fromCentre = Math.hypot(x - width / 2, y - height / 2);
-      const shown = Math.min(1, Math.max(0, (intro - fromCentre) / 200));
+      // Opening reveal expands outward as a wavy circle from the centre.
+      const shown = Math.min(1, Math.max(0, (intro - wr) / 220));
       if (shown <= 0) continue;
-      lift += Math.exp(-((intro - fromCentre - 60) ** 2) / 5000) * (intro < reach + 100 ? 0.9 : 0);
+      lift += Math.exp(-((intro - wr - 60) ** 2) / 5500) * (intro < reach + 120 ? 0.85 : 0);
 
       const qx = Math.max(box.left - x, 0, x - box.right);
       const qy = Math.max(box.top - y, 0, y - box.bottom);
