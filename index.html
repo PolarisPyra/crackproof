@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>CrackProof Unpacker</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      /* Registered so the border gradient's angle can be animated. */
+      @property --spin {
+        syntax: "<angle>";
+        inherits: false;
+        initial-value: 0deg;
+      }
+      :root {
+        color-scheme: dark;
+        --ink: #f3f4fa;
+        --dim: #9a9fb5;
+        --accent: #a9b8ff;
+        --line: #ffffff1f;
+        --spin: 0deg;
+        /* Nested corners share a centre: each radius is its parent's minus the gap between them. */
+        --tray-r: 28px;
+        --tray-gap: 7.5px; /* tray border + padding */
+        --panel-r: calc(var(--tray-r) - var(--tray-gap));
+        --panel-gap: 8px;
+        --card-r: calc(var(--panel-r) - var(--panel-gap));
+        --card-gap: 8px;
+        --icon-r: calc(var(--card-r) - var(--card-gap));
+      }
+      body {
+        margin: 0;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        background: #07080d;
+        color: var(--ink);
+        font:
+          16px/1.5 Inter,
+          ui-sans-serif,
+          system-ui,
+          "Segoe UI",
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: -1;
+        pointer-events: none;
+      }
+      /* While files hover over the dropzone, everything behind it blurs and dims. */
+      body:before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background: #07080d40;
+        backdrop-filter: blur(5px);
+        opacity: 0;
+        transition: opacity 0.25s;
+        pointer-events: none;
+      }
+      .drag:before {
+        opacity: 1;
+      }
+      /* The tray: a dark well whose edge is a gradient that circles it. */
+      main {
+        width: min(680px, 92%);
+        position: relative;
+        margin: 40px 0 72px;
+        padding: 6px;
+        border: 1.5px solid transparent;
+        border-radius: var(--tray-r);
+        background:
+          linear-gradient(#121215, #0c0c0f) padding-box,
+          conic-gradient(
+              from var(--spin),
+              #4285f4,
+              #9b72cb,
+              #d96570,
+              #ffb060,
+              #ffffff14 55%,
+              #ffffff14 80%,
+              #4285f4
+            )
+            border-box;
+        box-shadow: 0 30px 70px #000b;
+        animation:
+          enter 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both,
+          spin 6s linear infinite;
+      }
+      .drag main {
+        animation-duration: 0.8s, 1.6s;
+      }
+      h1 {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      p {
+        margin: 0;
+        color: var(--dim);
+      }
+      /* The drop target: a panel raised out of the tray, lit from above. */
+      #zone {
+        display: grid;
+        gap: 22px;
+        padding: 18px var(--panel-gap) var(--panel-gap);
+        border-radius: var(--panel-r);
+        background: linear-gradient(#242428, #1b1b1f);
+        box-shadow:
+          inset 0 1px 0 #ffffff1f,
+          inset 0 -1px 0 #00000080,
+          0 8px 18px #000a;
+        text-align: left;
+      }
+      #hint {
+        display: grid;
+        justify-items: center;
+        gap: 4px;
+        padding: 14px 12px 0;
+        text-align: center;
+      }
+      #hint svg {
+        margin-bottom: 8px;
+        color: var(--dim);
+      }
+      #hint strong {
+        font-size: 18px;
+        font-weight: 500;
+      }
+      #hint p {
+        font-size: 14px;
+      }
+      #kinds {
+        display: flex;
+        gap: 6px;
+        margin: 0 auto 0 4px;
+      }
+      #kinds b {
+        padding: 4px 9px;
+        border: 1px solid var(--line);
+        border-radius: var(--icon-r);
+        font: 500 12px ui-monospace, monospace;
+      }
+      #tools {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: var(--panel-gap);
+        color: var(--dim);
+        font-size: 13px;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      #browse {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 18px 9px 13px;
+        border-radius: var(--card-r);
+        background: #ffffff14;
+        color: var(--ink);
+        font-size: 14px;
+        font-weight: 500;
+      }
+      #browse:active {
+        background: #ffffff26;
+      }
+      footer {
+        position: fixed;
+        left: 14px;
+        right: 14px;
+        bottom: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        pointer-events: none;
+      }
+      .local,
+      .source {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: #07080dd9;
+        color: var(--dim);
+        font-size: 13px;
+        text-decoration: none;
+        pointer-events: auto;
+      }
+      .source:hover {
+        color: var(--ink);
+      }
+      #state {
+        padding: 10px 16px 8px;
+        font-size: 13px;
+      }
+      #state:empty {
+        display: none;
+      }
+
+      /* Queue: a header row sits in the tray above the panel, the files become
+         cards inside the panel, and the panel's bottom row holds the actions. */
+      nav {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 8px 14px 12px 18px;
+      }
+      h2 {
+        margin: 0 auto 0 0;
+        color: var(--dim);
+        font-size: 13px;
+        font-weight: 500;
+      }
+      nav button {
+        color: var(--dim);
+        font-size: 13px;
+      }
+      nav button:hover:enabled,
+      .row button:hover:enabled {
+        color: var(--ink);
+      }
+      .busy #zone {
+        gap: var(--panel-gap);
+        padding: var(--panel-gap);
+      }
+      .busy #hint,
+      .busy #kinds {
+        display: none;
+      }
+      #rows {
+        display: grid;
+        gap: 8px;
+      }
+      #rows:empty {
+        display: none;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: var(--card-gap);
+        border-radius: var(--card-r);
+        background: #ffffff0b;
+      }
+      .row i {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        border-radius: var(--icon-r);
+        background: #ffffff10;
+        color: var(--dim);
+      }
+      .done i {
+        background: #6fe0a01f;
+        color: #7fe3aa;
+      }
+      .bad i {
+        background: #ff9a9a1f;
+        color: #ff9a9a;
+      }
+      .row div {
+        flex: 1;
+        min-width: 0;
+      }
+      .row strong {
+        display: block;
+        overflow: hidden;
+        font-size: 15px;
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      small {
+        display: block;
+        color: var(--dim);
+        font-size: 13px;
+      }
+      .error {
+        color: #ff9a9a;
+      }
+      .row a {
+        padding: 6px 14px;
+        border-radius: var(--icon-r);
+        background: #ffffff14;
+        color: var(--ink);
+        font-size: 13px;
+        font-weight: 500;
+        text-decoration: none;
+      }
+      .row button {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        color: var(--dim);
+      }
+      #run {
+        padding: 9px 20px;
+        border-radius: var(--card-r);
+        background: var(--ink);
+        color: #07080d;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .processing #run {
+        animation: pulse 0.8s ease-in-out infinite alternate;
+      }
+
+      @keyframes spin {
+        to {
+          --spin: 360deg;
+        }
+      }
+      @keyframes enter {
+        from {
+          opacity: 0;
+          transform: translateY(14px);
+        }
+      }
+      @keyframes pulse {
+        to {
+          opacity: 0.7;
+        }
+      }
+      @media (max-width: 560px) {
+        footer {
+          flex-wrap: wrap;
+          justify-content: center;
+          gap: 6px;
+        }
+        .local,
+        .source {
+          white-space: nowrap;
+          font-size: 12px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  <link rel="modulepreload" href="/crackproof-web-90249fa8b1c9bcf5.js" crossorigin="anonymous" integrity="sha384-H+UttNael056snFzW79IFcn5j1d1FxdHhqJHOSUUDfuiUB1tJG+CNpRXKH65N1C2"><link rel="preload" href="/crackproof-web-d8f97b59a2ca0f63_bg.wasm" crossorigin="anonymous" integrity="sha384-heJrCorQv3Zi3WvklNfAvKxLTcgzeGfg+X+gF3bQOTEDyXbaOS6eEMnpjBR5GWyu" as="fetch" type="application/wasm"></head>
+  <body>
+    <!-- Icons are from Phosphor Icons (MIT), inlined so the page makes no outside requests. -->
+    <canvas aria-hidden="true"></canvas>
+    
+    <script type="module" src="scene.js"></script>
+    <main>
+      <nav hidden id="queue">
+        <h2 id="count"></h2>
+        <button id="finished">Clear finished</button>
+        <button id="clear">Clear all</button>
+      </nav>
+      <section id="zone">
+        <h1>CrackProof unpacker</h1>
+        <div id="hint">
+          <svg width="34" height="34" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0ZM93.66,77.66,120,51.31V144a8,8,0,0,0,16,0V51.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,77.66Z" /></svg>
+          <strong>File Dropzone</strong>
+          <p>Drag and drop CrackProof protected files here</p>
+        </div>
+        <input hidden type="file" multiple accept=".exe,.dll" id="picker" />
+        <div id="rows" aria-live="polite"></div>
+        <div id="tools">
+          <span id="kinds"><b>.exe</b><b>.dll</b></span>
+          <button id="browse">
+            <svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z" /></svg>
+            Browse files
+          </button>
+          <button hidden id="run">Unpack</button>
+        </div>
+      </section>
+      <p id="state" role="status"></p>
+    </main>
+    <footer>
+      <div class="local">
+        <svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z" /></svg>
+        Files stay on your device. Nothing is uploaded.
+      </div>
+      <a class="source" href="https://github.com/PolarisPyra/crackproof" target="_blank" rel="noopener noreferrer">
+        <svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M69.12,94.15,28.5,128l40.62,33.85a8,8,0,1,1-10.24,12.29l-48-40a8,8,0,0,1,0-12.29l48-40a8,8,0,0,1,10.24,12.3Zm176,27.7-48-40a8,8,0,1,0-10.24,12.3L227.5,128l-40.62,33.85a8,8,0,1,0,10.24,12.29l48-40a8,8,0,0,0,0-12.29ZM162.73,32.48a8,8,0,0,0-10.25,4.79l-64,176a8,8,0,0,0,4.79,10.26A8.14,8.14,0,0,0,96,224a8,8,0,0,0,7.52-5.27l64-176A8,8,0,0,0,162.73,32.48Z" /></svg>
+        Source code · AGPL-3.0
+      </a>
+    </footer>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      let items = [],
+        working = false;
+      const ready = new Promise((resolve) =>
+        window.addEventListener("TrunkApplicationStarted", () => {
+          $("state").textContent = "";
+          $("state").className = "ready";
+          resolve(window.wasmBindings);
+        }),
+      );
+      setTimeout(() => {
+        if (!$("state").className)
+          $("state").textContent = "Still loading. Try refreshing.";
+      }, 15000);
+
+      $("browse").onclick = () => $("picker").click();
+      $("picker").onchange = (e) => {
+        add([...e.target.files]);
+        e.target.value = "";
+      };
+      // Only the dropzone takes files. Drops elsewhere are swallowed so the
+      // browser doesn't navigate away to the dropped file.
+      const tray = document.querySelector("main");
+      window.ondragover = (e) => {
+        e.preventDefault();
+        const over = tray.contains(e.target);
+        e.dataTransfer.dropEffect = over ? "copy" : "none";
+        document.body.classList.toggle("drag", over);
+      };
+      window.ondragleave = (e) => {
+        if (!e.relatedTarget) document.body.classList.remove("drag");
+      };
+      window.ondrop = (e) => {
+        e.preventDefault();
+        document.body.classList.remove("drag");
+        if (tray.contains(e.target)) add([...e.dataTransfer.files]);
+      };
+      function remove(test) {
+        items = items.filter((i) => {
+          if (!test(i)) return true;
+          if (i.url) URL.revokeObjectURL(i.url);
+          return false;
+        });
+        render();
+      }
+      $("clear").onclick = () => remove(() => true);
+      $("finished").onclick = () => remove((i) => i.url || i.error);
+      function render() {
+        const n = items.length;
+        document.body.classList.toggle("processing", working);
+        document.body.classList.toggle("busy", !!n);
+        $("queue").hidden = !n;
+        $("count").textContent = n + (n === 1 ? " file" : " files");
+        $("finished").hidden = !items.some((i) => i.url || i.error);
+        $("clear").disabled = $("finished").disabled = working;
+        $("rows").replaceChildren();
+        for (const i of items) {
+          const row = document.createElement("div");
+          row.className = "row" + (i.error ? " bad" : i.url ? " done" : "");
+          row.innerHTML =
+            '<i><svg width="20" height="20" viewBox="0 0 256 256" fill="currentColor"><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Z" /></svg></i>' +
+            "<div><strong></strong><small></small></div>" +
+            '<button aria-label="Remove file"><svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z" /></svg></button>';
+          row.querySelector("strong").textContent = i.file.name;
+          const label = row.querySelector("small");
+          label.textContent =
+            (i.file.size / 1048576).toFixed(2) + " MB · " + i.status;
+          if (i.error) label.className = "error";
+          const btn = row.lastChild;
+          btn.disabled = working;
+          btn.onclick = () => remove((x) => x === i);
+          if (i.url) {
+            const a = document.createElement("a");
+            a.href = i.url;
+            a.download = i.file.name;
+            a.textContent = "Download";
+            row.insertBefore(a, btn);
+            i.link = a;
+          }
+          $("rows").append(row);
+        }
+        const total = items.filter((i) => i.status === "Ready").length;
+        $("run").disabled = working || !total;
+        $("run").textContent = working
+          ? "Unpacking..."
+          : total
+            ? "Unpack " + total + (total === 1 ? " file" : " files")
+            : "Unpack";
+        $("run").hidden = !working && !total;
+      }
+      async function add(files) {
+        for (const file of files) {
+          if (
+            items.some(
+              (i) =>
+                i.file.name === file.name &&
+                i.file.size === file.size &&
+                i.file.lastModified === file.lastModified,
+            )
+          )
+            continue;
+          const i = { file, status: "Checking..." };
+          items.push(i);
+          render();
+          try {
+            if (!/\.(exe|dll)$/i.test(file.name))
+              throw Error("Choose an .exe or .dll file");
+            const engine = await ready;
+            if (!engine.detect(new Uint8Array(await file.arrayBuffer())))
+              throw Error("CrackProof not detected");
+            i.status = "Ready";
+          } catch (e) {
+            i.status = e.message || String(e);
+            i.error = true;
+          }
+          render();
+        }
+      }
+      $("run").onclick = async () => {
+        working = true;
+        const engine = await ready;
+        for (const i of items.filter((i) => i.status === "Ready")) {
+          i.status = "Unpacking...";
+          render();
+          try {
+            const data = engine.unpack(
+              new Uint8Array(await i.file.arrayBuffer()),
+            );
+            i.url = URL.createObjectURL(new Blob([data]));
+            i.status = "Unpacked";
+            render();
+            i.link.click();
+          } catch (e) {
+            i.status = e.message || String(e);
+            i.error = true;
+          }
+        }
+        working = false;
+        render();
+      };
+    </script>
+  
+<script type="module">
+import init, * as bindings from '/crackproof-web-90249fa8b1c9bcf5.js';
+
+const wasm = await init({ module_or_path: '/crackproof-web-d8f97b59a2ca0f63_bg.wasm' });
+
+
+window.wasmBindings = bindings;
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script></body>
+</html>
