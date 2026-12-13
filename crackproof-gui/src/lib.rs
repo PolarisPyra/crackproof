@@ -985,6 +985,9 @@ fn scene(p: &egui::Painter, screen: egui::Rect, tray: egui::Rect, t: f32, drag: 
         let channel = |j: usize| egui::lerp(palette[i][j]..=palette[i + 1][j], u.fract()) as u8;
         Color32::from_rgba_unmultiplied(channel(0), channel(1), channel(2), (alpha * 255.) as u8)
     };
+    let center = tray.center();
+    let reach = screen.width().hypot(screen.height());
+    let pulse = (t * 340.).rem_euclid(reach + 260.) - 130.;
     for y in (10..screen.height() as usize).step_by(22) {
         for x in (10..screen.width() as usize).step_by(22) {
             let (x, y) = (x as f32, y as f32);
@@ -992,12 +995,25 @@ fn scene(p: &egui::Painter, screen: egui::Rect, tray: egui::Rect, t: f32, drag: 
             if tray.shrink(10.).contains(pt) {
                 continue;
             }
-            let wave = (x * 0.011 + t * 0.7 + (y * 0.008 - t * 0.3).sin() * 2.).sin()
-                + (y * 0.013 - t * 0.5 + (x * 0.006 + t * 0.2).sin() * 2.4).sin()
-                + ((x + y) * 0.007 + t * 0.4).sin();
-            let v = wave / 6. + 0.5;
+            let d = pt - center;
+            let r = d.length();
+            let angle = d.y.atan2(d.x);
+            let wobble = (angle * 3. + t * 0.9).sin() * 26.
+                + (angle * 5. - t * 0.65 + r * 0.007).sin() * 15.
+                + (angle * 2. + t * 0.45 - r * 0.004).cos() * 18.;
+            let wr = r + wobble;
+            let w1 = (wr * 0.022 - t * 2.2).sin();
+            let w2 = (wr * 0.013 - t * 1.35 + (angle * 2. - t * 0.5).cos() * 0.85).sin();
+            let v = (w1 * 0.68 + w2 * 0.32) * 0.5 + 0.5;
             let v = v * v * (3. - 2. * v);
-            let level = v + if busy || drag { 0.25 } else { 0. };
+            let mut lift = if busy || drag { 0.25 } else { 0. };
+            if busy {
+                let off = wr - pulse;
+                if off.abs() < 220. {
+                    lift += (-(off * off) / 7000.).exp() * 0.85;
+                }
+            }
+            let level = (v + lift).min(1.6);
             let quiet = if drag {
                 0.2
             } else {
@@ -1005,10 +1021,10 @@ fn scene(p: &egui::Painter, screen: egui::Rect, tray: egui::Rect, t: f32, drag: 
             };
             p.circle_filled(
                 pt,
-                1.2 + level * level * 2.4,
+                (1.2 + level * level * 2.4) * (0.75 + 0.25 * quiet),
                 color(
-                    x * 0.0009 + y * 0.0006 + t * 0.05 + v * 0.35,
-                    (0.3 + level * 0.6) * quiet,
+                    wr * 0.0012 - t * 0.1 + v * 0.25 + lift * 0.12,
+                    ((0.3 + level * 0.6) * quiet).min(1.),
                 ),
             );
         }
