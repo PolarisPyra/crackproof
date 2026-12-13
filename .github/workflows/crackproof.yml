@@ -1,0 +1,70 @@
+name: CrackProof web
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'crackproof-web/**'
+      - 'senbei-*/**'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/crackproof.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: crackproof-web
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk@0.22.2
+      - run: cargo test --release --locked -p crackproof-gui --lib
+      - run: ./crackproof-web/build.sh
+      - working-directory: crackproof-web/dist
+        run: |
+          test -s index.html && test -s scene.js
+          node --check scene.js
+          node -e 'new WebAssembly.Module(require("fs").readFileSync(process.argv[1]))' *.wasm
+          echo "$GITHUB_SHA" > revision.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: static-site
+          path: crackproof-web/dist/
+          retention-days: 14
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: static-site
+          path: public
+      - name: Publish tested files to the VPS release branch
+        run: |
+          export GIT_INDEX_FILE="$RUNNER_TEMP/site-index"
+          git config user.name github-actions
+          git config user.email github-actions[bot]@users.noreply.github.com
+          git --work-tree="$PWD/public" add -f --all
+          tree=$(git write-tree)
+          parent=()
+          if git ls-remote --exit-code origin refs/heads/site; then
+            git fetch --depth=1 origin refs/heads/site
+            parent=(-p FETCH_HEAD)
+          fi
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Site $GITHUB_SHA")
+          git push origin "$commit:refs/heads/site"

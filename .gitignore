@@ -173,3 +173,15 @@ target/
 /fuzz/corpus/
 /fuzz/coverage/
 /fuzz/Cargo.lock
+
+### crackproof gui / web ###
+# Trunk build output; rebuild with crackproof-web/build.sh.
+/crackproof-web/dist/
+# Local reference images.
+/crackproof-web/*.webp
+# Never commit CrackProof samples or unpacked binaries.
+*.exe
+*.dll
+# Local secrets.
+.env
+.env.*

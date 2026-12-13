@@ -9,6 +9,8 @@ members = [
     "senbei-io",
     "senbei-metadata",
     "senbei-pe",
+    "crackproof-gui",
+    "crackproof-web",
 ]
 default-members = ["senbei-cli"]
 # The wasm bindings crate is its own crate (own Cargo.lock, cdylib) and stays

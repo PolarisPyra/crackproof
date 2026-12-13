@@ -1,0 +1,17 @@
+[package]
+name = "crackproof-web"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Browser (wasm) build of the CrackProof drag-and-drop unpacker"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+senbei-engine.workspace = true
+wasm-bindgen = "0.2"
+
+[lints]
+workspace = true
